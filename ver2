@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>บัตรสะสมแต้มร้านกาแฟ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body { font-family: 'Prompt', sans-serif; }
+  </style>
+</head>
+<body class="bg-amber-50 min-h-screen text-stone-800 flex flex-col items-center p-4">
+
+  <!-- ส่วนหัว (Header) -->
+  <header class="w-full max-w-md flex justify-between items-center py-4">
+    <div>
+      <h1 class="text-2xl font-bold text-amber-900">Tea Story Matcha&Tea</h1>
+      <p class="text-xs text-stone-500">สะสมครบ 10 ดวง รับฟรีเครื่องดื่ม 1 แก้ว</p>
+    </div>
+    <button onclick="toggleMode()" id="modeBtn" class="text-xs bg-stone-200 hover:bg-stone-300 px-3 py-1.5 rounded-full font-medium">
+      สำหรับพนักงาน
+    </button>
+  </header>
+
+  <!-- หน้าจอสำหรับลูกค้า (CUSTOMER VIEW) -->
+  <main id="customerView" class="w-full max-w-md bg-white rounded-2xl shadow-md p-6 mt-2">
+    <!-- ฟอร์มเข้าสู่ระบบ / สมัครสมาชิก -->
+    <div id="authBox">
+      <h2 class="text-lg font-semibold mb-1">บัตรสะสมแต้มสมาชิก</h2>
+      <p class="text-sm text-stone-500 mb-4">กรอกเบอร์โทรศัพท์และรหัส PIN 4 หลักเพื่อดูแต้มสะสม</p>
+
+      <label class="block text-xs font-medium text-stone-600 mb-1">เบอร์โทรศัพท์</label>
+      <input id="custPhone" type="tel" placeholder="0812345678" maxlength="10"
+        class="w-full border border-stone-300 rounded-xl px-4 py-2.5 mb-3 focus:outline-none focus:border-amber-700" />
+
+      <label class="block text-xs font-medium text-stone-600 mb-1">รหัส PIN 4 หลัก (ตั้งเองได้เลย)</label>
+      <input id="custPin" type="password" inputmode="numeric" placeholder="••••" maxlength="4"
+        class="w-full border border-stone-300 rounded-xl px-4 py-2.5 mb-3 focus:outline-none focus:border-amber-700" />
+
+      <div id="nameField" class="hidden">
+        <label class="block text-xs font-medium text-amber-800 mb-1">สมาชิกใหม่? กรุณากรอกชื่อเล่นของคุณ</label>
+        <input id="custName" type="text" placeholder="เช่น คุณมิ้นท์ / น้องบีม"
+          class="w-full border border-amber-400 bg-amber-50 rounded-xl px-4 py-2.5 mb-3 focus:outline-none" />
+      </div>
+
+      <p id="authError" class="text-red-600 text-xs mb-3 hidden"></p>
+
+      <button onclick="handleCustomerAuth()" class="w-full bg-amber-800 hover:bg-amber-900 text-white font-semibold py-3 rounded-xl transition">
+        เปิดบัตรสะสมแต้มของฉัน
+      </button>
+    </div>
+
+    <!-- หน้าบัตรสะสมแต้มเมื่อเข้าสู่ระบบแล้ว -->
+    <div id="cardBox" class="hidden text-center">
+      <div class="flex justify-between items-center mb-4">
+        <div class="text-left">
+          <p class="text-xs text-stone-400">สมาชิก</p>
+          <h3 id="displayCustName" class="font-bold text-lg text-stone-800"></h3>
+          <p id="displayCustPhone" class="text-xs text-stone-500"></p>
+        </div>
+        <button onclick="logoutCustomer()" class="text-xs text-stone-400 underline">ออกจากระบบ</button>
+      </div>
+
+      <!-- ตารางแสตมป์ 10 ดวง -->
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-5">
+        <div id="stampGrid" class="grid grid-cols-5 gap-3 justify-items-center mb-3"></div>
+        <p id="stampStatusText" class="text-sm font-semibold text-amber-900"></p>
+      </div>
+
+      <!-- QR Code ประจำตัวลูกค้า -->
+      <div class="flex flex-col items-center bg-stone-50 p-4 rounded-xl border border-stone-200">
+        <p class="text-xs text-stone-500 mb-2">แสดง QR Code นี้ให้พนักงานสแกนที่เคาน์เตอร์</p>
+        <div id="qrcode" class="bg-white p-2 rounded-lg shadow-sm"></div>
+      </div>
+
+      <button onclick="refreshCard()" class="mt-4 text-xs text-amber-800 font-medium underline">
+        ↻ รีเฟรชยอดแต้มล่าสุด
+      </button>
+    </div>
+  </main>
+
+  <!-- หน้าจอสำหรับพนักงาน (STAFF VIEW) -->
+  <section id="staffView" class="hidden w-full max-w-md bg-white rounded-2xl shadow-md p-6 mt-2 border-2 border-stone-800">
+    <h2 class="text-lg font-bold text-stone-900 mb-3">🔐 ระบบพนักงานหน้าร้าน</h2>
+
+    <div id="staffLoginBox">
+      <label class="block text-xs font-medium text-stone-600 mb-1">กรอกรหัส PIN พนักงาน</label>
+      <input id="staffPinInput" type="password" inputmode="numeric" placeholder="รหัสผ่านพนักงาน"
+        class="w-full border border-stone-300 rounded-xl px-4 py-2.5 mb-3" />
+      <button onclick="unlockStaff()" class="w-full bg-stone-900 text-white font-semibold py-2.5 rounded-xl">
+        ปลดล็อกเครื่องสแกน
+      </button>
+    </div>
+
+    <div id="staffControls" class="hidden">
+      <!-- กล้องสแกน QR -->
+      <div id="reader" class="w-full rounded-xl overflow-hidden mb-3 border border-stone-300"></div>
+      <button onclick="startScanner()" id="scanBtn" class="w-full bg-amber-700 text-white font-medium py-2.5 rounded-xl mb-3">
+        📷 เปิดกล้องสแกน QR ลูกค้า
+      </button>
+
+      <!-- ช่องค้นหาด้วยเบอร์โทรกรณีไม่สะดวกสแกน -->
+      <div class="flex gap-2 mb-4">
+        <input id="manualSearchInput" type="tel" placeholder="หรือพิมพ์เบอร์โทรลูกค้า (08...)"
+          class="flex-1 border border-stone-300 rounded-xl px-3 py-2 text-sm" />
+        <button onclick="lookupCustomer(document.getElementById('manualSearchInput').value)"
+          class="bg-stone-800 text-white px-4 py-2 rounded-xl text-sm font-medium">ค้นหา</button>
+      </div>
+
+      <p id="staffMsg" class="text-xs text-center mb-3 font-medium"></p>
+
+      <!-- ข้อมูลลูกค้าที่สแกนเจอ -->
+      <div id="staffCustomerCard" class="hidden bg-stone-100 rounded-xl p-4 border border-stone-300">
+        <p class="text-xs text-stone-500">ข้อมูลสมาชิก:</p>
+        <h3 id="staffCustName" class="text-lg font-bold"></h3>
+        <p id="staffCustPhone" class="text-xs text-stone-600 mb-2"></p>
+        <p class="text-2xl font-extrabold text-amber-900 mb-4">
+          แต้มสะสม: <span id="staffCustStamps">0</span> / 10 ดวง
+        </p>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="modifyStamps(1)" class="bg-green-700 hover:bg-green-800 text-white font-bold py-3 rounded-xl">
+            +1 แต้ม
+          </button>
+          <button onclick="modifyStamps(2)" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl">
+            +2 แต้ม
+          </button>
+        </div>
+
+        <button id="redeemBtn" onclick="modifyStamps(-10)"
+          class="hidden w-full mt-2 bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-xl">
+          🎁 แลกสิทธิ์ฟรี 1 แก้ว (หัก 10 แต้ม)
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // 1. ใส่ค่า SUPABASE URL และ ANON KEY ของร้านคุณตรงนี้
+    const SUPABASE_URL = 'https://nyjhrbtmiuyldsfldfiv.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_EZbNnpnoss0TIg_tzmy6Mw_oyoCBGTx';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentCustomer = null;
+    let staffPin = '';
+    let activeCustomerId = null;
+    let html5QrCode = null;
+
+    // ล็อกอินอัตโนมัติถ้าลูกค้าเคยเข้าสู่ระบบไว้ในเครื่องนี้
+    window.onload = () => {
+      const saved = localStorage.getItem('cafe_member');
+      if (saved) {
+        const { phone, pin } = JSON.parse(saved);
+        document.getElementById('custPhone').value = phone;
+        document.getElementById('custPin').value = pin;
+        handleCustomerAuth();
+      }
+    };
+
+    function translateServerError(msg) {
+      if (!msg) return 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง';
+      if (msg.includes('Incorrect 4-digit PIN')) return 'รหัส PIN 4 หลักไม่ถูกต้อง กรุณาลองใหม่';
+      if (msg.includes('Invalid Staff PIN')) return 'รหัส PIN พนักงานไม่ถูกต้อง';
+      if (msg.includes('Customer not found')) return 'ไม่พบข้อมูลลูกค้าเบอร์นี้ในระบบ';
+      return msg;
+    }
+
+    async function handleCustomerAuth() {
+      const phone = document.getElementById('custPhone').value.trim();
+      const pin = document.getElementById('custPin').value.trim();
+      const name = document.getElementById('custName').value.trim();
+      const errEl = document.getElementById('authError');
+      errEl.classList.add('hidden');
+
+      if (phone.length < 9 || pin.length !== 4) {
+        errEl.textContent = 'กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง และตั้งรหัส PIN ตัวเลข 4 หลัก';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const { data, error } = await db.rpc('customer_auth', {
+        p_phone: phone,
+        p_pin: pin,
+        p_name: name || null
+      });
+
+      if (error || data.status === 'error') {
+        errEl.textContent = translateServerError(data?.message || error.message);
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      if (data.status === 'new_user') {
+        document.getElementById('nameField').classList.remove('hidden');
+        errEl.textContent = 'ยินดีต้อนรับสมาชิกใหม่! กรุณากรอกชื่อเล่นด้านบนแล้วกดปุ่มอีกครั้ง';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      currentCustomer = data.data;
+      localStorage.setItem('cafe_member', JSON.stringify({ phone, pin }));
+      renderCustomerCard();
+    }
+
+    function renderCustomerCard() {
+      document.getElementById('authBox').classList.add('hidden');
+      document.getElementById('cardBox').classList.remove('hidden');
+      document.getElementById('displayCustName').textContent = currentCustomer.name;
+      document.getElementById('displayCustPhone').textContent = currentCustomer.phone;
+
+      const stamps = currentCustomer.stamps;
+      const grid = document.getElementById('stampGrid');
+      grid.innerHTML = '';
+
+      for (let i = 1; i <= 10; i++) {
+        const filled = i <= (stamps % 10 === 0 && stamps > 0 ? 10 : stamps % 10);
+        const circle = document.createElement('div');
+        circle.className = `w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm border-2 ${
+          filled ? 'bg-amber-800 text-white border-amber-900' : 'bg-white text-stone-300 border-stone-300'
+        }`;
+        circle.textContent = filled ? '☕' : i;
+        grid.appendChild(circle);
+      }
+
+      const statusText = document.getElementById('stampStatusText');
+      if (stamps >= 10) {
+        statusText.textContent = `🎉 คุณมี ${stamps} แต้ม พร้อมแลกเครื่องดื่มฟรีแล้ว!`;
+      } else {
+        statusText.textContent = `สะสมแล้ว ${stamps} / 10 ดวง (อีก ${10 - stamps} ดวง รับฟรี 1 แก้ว)`;
+      }
+
+      // สร้าง QR Code จากรหัสสมาชิก (UUID)
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, {
+        text: currentCustomer.id,
+        width: 150,
+        height: 150
+      });
+    }
+
+    async function refreshCard() {
+      const saved = JSON.parse(localStorage.getItem('cafe_member'));
+      if (!saved) return;
+      const { data } = await db.rpc('customer_auth', { p_phone: saved.phone, p_pin: saved.pin });
+      if (data?.status === 'ok') {
+        currentCustomer = data.data;
+        renderCustomerCard();
+      }
+    }
+
+    function logoutCustomer() {
+      localStorage.removeItem('cafe_member');
+      currentCustomer = null;
+      document.getElementById('cardBox').classList.add('hidden');
+      document.getElementById('authBox').classList.remove('hidden');
+      document.getElementById('nameField').classList.add('hidden');
+    }
+
+    // ฟังก์ชันสำหรับพนักงาน (STAFF FUNCTIONS)
+    function toggleMode() {
+      const custView = document.getElementById('customerView');
+      const staffView = document.getElementById('staffView');
+      const btn = document.getElementById('modeBtn');
+      const isStaff = !staffView.classList.contains('hidden');
+
+      if (isStaff) {
+        staffView.classList.add('hidden');
+        custView.classList.remove('hidden');
+        btn.textContent = 'สำหรับพนักงาน';
+        if (html5QrCode) html5QrCode.stop().catch(() => {});
+      } else {
+        custView.classList.add('hidden');
+        staffView.classList.remove('hidden');
+        btn.textContent = 'กลับหน้าลูกค้า';
+      }
+    }
+
+    function unlockStaff() {
+      staffPin = document.getElementById('staffPinInput').value.trim();
+      if (!staffPin) return;
+      document.getElementById('staffLoginBox').classList.add('hidden');
+      document.getElementById('staffControls').classList.remove('hidden');
+    }
+
+    function startScanner() {
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          html5QrCode.stop().catch(() => {});
+          lookupCustomer(decodedText);
+        },
+        () => {}
+      ).catch(err => {
+        document.getElementById('staffMsg').textContent = 'ไม่สามารถเปิดกล้องได้: ' + err;
+      });
+    }
+
+    async function lookupCustomer(query) {
+      const msgEl = document.getElementById('staffMsg');
+      msgEl.textContent = 'กำลังค้นหาข้อมูล...';
+
+      const { data, error } = await db.rpc('staff_lookup', {
+        p_staff_pin: staffPin,
+        p_query: query.trim()
+      });
+
+      if (error || data.status === 'error') {
+        msgEl.textContent = '❌ ' + translateServerError(data?.message || error.message);
+        document.getElementById('staffCustomerCard').classList.add('hidden');
+        return;
+      }
+
+      msgEl.textContent = '';
+      const cust = data.data;
+      activeCustomerId = cust.id;
+      document.getElementById('staffCustomerCard').classList.remove('hidden');
+      document.getElementById('staffCustName').textContent = cust.name;
+      document.getElementById('staffCustPhone').textContent = cust.phone;
+      document.getElementById('staffCustStamps').textContent = cust.stamps;
+
+      const redeemBtn = document.getElementById('redeemBtn');
+      if (cust.stamps >= 10) {
+        redeemBtn.classList.remove('hidden');
+      } else {
+        redeemBtn.classList.add('hidden');
+      }
+    }
+
+    async function modifyStamps(delta) {
+      const { data, error } = await db.rpc('staff_update_stamps', {
+        p_staff_pin: staffPin,
+        p_customer_id: activeCustomerId,
+        p_delta: delta
+      });
+
+      if (error || data.status === 'error') {
+        alert(translateServerError(data?.message || error.message));
+        return;
+      }
+
+      const updated = data.data;
+      document.getElementById('staffCustStamps').textContent = updated.stamps;
+      document.getElementById('staffMsg').textContent =
+        delta > 0
+          ? `✅ เพิ่ม +${delta} แต้ม ให้คุณ ${updated.name} เรียบร้อยแล้ว!`
+          : `🎁 แลกเครื่องดื่มฟรีให้คุณ ${updated.name} เรียบร้อยแล้ว!`;
+
+      const redeemBtn = document.getElementById('redeemBtn');
+      if (updated.stamps >= 10) redeemBtn.classList.remove('hidden');
+      else redeemBtn.classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
