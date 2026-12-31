@@ -96,6 +96,15 @@
       <button onclick="unlockStaff()" class="w-full bg-stone-900 text-white font-semibold py-2.5 rounded-xl">
         ปลดล็อกเครื่องสแกน
       </button>
+          <div class="flex gap-2">
+      <button onclick="openView('staff')" id="staffModeBtn" class="text-xs bg-stone-200 hover:bg-stone-300 px-3 py-1.5 rounded-full font-medium">
+        สำหรับพนักงาน
+      </button>
+      <button onclick="openView('manager')" id="managerModeBtn" class="text-xs bg-amber-200 hover:bg-amber-300 text-amber-950 px-3 py-1.5 rounded-full font-medium">
+        รายงานผู้จัดการ
+      </button>
+    </div>
+
     </div>
 
     <div id="staffControls" class="hidden">
@@ -140,6 +149,66 @@
       </div>
     </div>
   </section>
+    <!-- หน้าจอรายงานผู้จัดการ (MANAGER VIEW) -->
+  <section id="managerView" class="hidden w-full max-w-md bg-white rounded-2xl shadow-md p-6 mt-2 border-2 border-amber-900">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-lg font-bold text-amber-950">📊 รายงานผู้จัดการ</h2>
+      <button onclick="openView('customer')" class="text-xs text-stone-500 underline">กลับหน้าลูกค้า</button>
+    </div>
+
+    <!-- กล่องกรอกรหัสผู้จัดการ -->
+    <div id="managerLoginBox">
+      <label class="block text-xs font-medium text-stone-600 mb-1">กรอกรหัส PIN ผู้จัดการ</label>
+      <input id="managerPinInput" type="password" inputmode="numeric" placeholder="รหัสผู้จัดการ"
+        class="w-full border border-stone-300 rounded-xl px-4 py-2.5 mb-3" />
+      <button onclick="unlockManager()" class="w-full bg-amber-900 hover:bg-amber-950 text-white font-semibold py-2.5 rounded-xl">
+        เปิดดูรายงาน
+      </button>
+    </div>
+
+    <!-- เนื้อหารายงาน -->
+    <div id="managerDashboard" class="hidden">
+      <div class="flex gap-2 mb-3">
+        <button onclick="switchReportTab('customers')" id="tabCustomersBtn"
+          class="flex-1 bg-amber-800 text-white text-xs font-semibold py-2 rounded-xl">
+          รายชื่อลูกค้า & แต้ม
+        </button>
+        <button onclick="switchReportTab('redemptions')" id="tabRedemptionsBtn"
+          class="flex-1 bg-stone-200 text-stone-700 text-xs font-semibold py-2 rounded-xl">
+          ประวัติแลกฟรี
+        </button>
+      </div>
+
+      <div class="flex justify-between items-center mb-3">
+        <button onclick="loadManagerData()" class="text-xs text-amber-800 font-medium underline">↻ รีเฟรชข้อมูล</button>
+        <button onclick="exportReportCSV()" class="text-xs bg-stone-800 text-white px-3 py-1.5 rounded-lg font-medium">
+          ดาวน์โหลด CSV
+        </button>
+      </div>
+
+      <p id="managerMsg" class="text-xs text-red-600 mb-2 hidden"></p>
+
+      <!-- ตารางรายชื่อลูกค้าและแต้มปัจจุบัน -->
+      <div id="customersReportPanel" class="max-h-96 overflow-y-auto border border-stone-200 rounded-xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-amber-50 text-amber-950 border-b border-stone-200">
+            <tr>
+              <th class="p-2.5">ชื่อ / เบอร์</th>
+              <th class="p-2.5 text-center">แต้ม</th>
+              <th class="p-2.5 text-center">แลกแล้ว</th>
+            </tr>
+          </thead>
+          <tbody id="customersTableBody" class="divide-y divide-stone-100"></tbody>
+        </table>
+      </div>
+
+      <!-- รายการประวัติการแลกเครื่องดื่มฟรี -->
+      <div id="redemptionsReportPanel" class="hidden max-h-96 overflow-y-auto border border-stone-200 rounded-xl p-2 space-y-2 bg-stone-50">
+        <div id="redemptionsList"></div>
+      </div>
+    </div>
+  </section>
+
 
   <script>
     // 1. ใส่ค่า SUPABASE URL และ ANON KEY ของร้านคุณตรงนี้
