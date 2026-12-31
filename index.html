@@ -264,24 +264,7 @@
     }
 
     // ฟังก์ชันสำหรับพนักงาน (STAFF FUNCTIONS)
-    function toggleMode() {
-      const custView = document.getElementById('customerView');
-      const staffView = document.getElementById('staffView');
-      const btn = document.getElementById('modeBtn');
-      const isStaff = !staffView.classList.contains('hidden');
-
-      if (isStaff) {
-        staffView.classList.add('hidden');
-        custView.classList.remove('hidden');
-        btn.textContent = 'สำหรับพนักงาน';
-        if (html5QrCode) html5QrCode.stop().catch(() => {});
-      } else {
-        custView.classList.add('hidden');
-        staffView.classList.remove('hidden');
-        btn.textContent = 'กลับหน้าลูกค้า';
-      }
-    }
-
+  
     function unlockStaff() {
       staffPin = document.getElementById('staffPinInput').value.trim();
       if (!staffPin) return;
@@ -357,6 +340,164 @@
       const redeemBtn = document.getElementById('redeemBtn');
       if (updated.stamps >= 10) redeemBtn.classList.remove('hidden');
       else redeemBtn.classList.add('hidden');
+    }
+        let managerPin = '';
+    let managerCustomers = [];
+    let managerLogs = [];
+    let activeReportTab = 'customers';
+
+    function openView(viewName) {
+      const custView = document.getElementById('customerView');
+      const staffView = document.getElementById('staffView');
+      const mgrView = document.getElementById('managerView');
+
+      custView.classList.add('hidden');
+      staffView.classList.add('hidden');
+      mgrView.classList.add('hidden');
+
+      if (html5QrCode) {
+        html5QrCode.stop().catch(() => {});
+      }
+
+      if (viewName === 'staff') {
+        staffView.classList.remove('hidden');
+      } else if (viewName === 'manager') {
+        mgrView.classList.remove('hidden');
+        if (managerPin) loadManagerData();
+      } else {
+        custView.classList.remove('hidden');
+      }
+    }
+
+    function toggleMode() {
+      const isStaffVisible = !document.getElementById('staffView').classList.contains('hidden');
+      openView(isStaffVisible ? 'customer' : 'staff');
+    }
+
+    async function unlockManager() {
+      managerPin = document.getElementById('managerPinInput').value.trim();
+      if (!managerPin) return;
+      document.getElementById('managerLoginBox').classList.add('hidden');
+      document.getElementById('managerDashboard').classList.remove('hidden');
+      await loadManagerData();
+    }
+
+    function switchReportTab(tab) {
+      activeReportTab = tab;
+      const custBtn = document.getElementById('tabCustomersBtn');
+      const redBtn = document.getElementById('tabRedemptionsBtn');
+      const custPanel = document.getElementById('customersReportPanel');
+      const redPanel = document.getElementById('redemptionsReportPanel');
+
+      if (tab === 'customers') {
+        custBtn.className = 'flex-1 bg-amber-800 text-white text-xs font-semibold py-2 rounded-xl';
+        redBtn.className = 'flex-1 bg-stone-200 text-stone-700 text-xs font-semibold py-2 rounded-xl';
+        custPanel.classList.remove('hidden');
+        redPanel.classList.add('hidden');
+      } else {
+        redBtn.className = 'flex-1 bg-amber-800 text-white text-xs font-semibold py-2 rounded-xl';
+        custBtn.className = 'flex-1 bg-stone-200 text-stone-700 text-xs font-semibold py-2 rounded-xl';
+        redPanel.classList.remove('hidden');
+        custPanel.classList.add('hidden');
+      }
+    }
+
+    async function loadManagerData() {
+      const msgEl = document.getElementById('managerMsg');
+      msgEl.classList.add('hidden');
+
+      const [custRes, logRes] = await Promise.all([
+        db.rpc('manager_get_customers', { p_manager_pin: managerPin }),
+        db.rpc('manager_get_logs', { p_manager_pin: managerPin, p_limit: 100 })
+      ]);
+
+      const errMsg = custRes.data?.message || custRes.error?.message || logRes.data?.message || logRes.error?.message;
+      if (custRes.error || custRes.data?.status === 'error' || logRes.error || logRes.data?.status === 'error') {
+        msgEl.textContent = translateServerError(errMsg);
+        msgEl.classList.remove('hidden');
+        return;
+      }
+
+      managerCustomers = custRes.data.data || [];
+      managerLogs = logRes.data.data || [];
+      renderCustomersReport();
+      renderRedemptionsReport();
+    }
+
+    function renderCustomersReport() {
+      const tbody = document.getElementById('customersTableBody');
+      if (!managerCustomers.length) {
+        tbody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-stone-400">ยังไม่มีข้อมูลสมาชิก</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = managerCustomers.map(c => `
+        <tr>
+          <td class="p-2.5">
+            <div class="font-semibold text-stone-800">${escapeHtml(c.name)}</div>
+            <div class="text-stone-500">${escapeHtml(c.phone)}</div>
+          </td>
+          <td class="p-2.5 text-center font-bold text-amber-900">${c.stamps}</td>
+          <td class="p-2.5 text-center text-emerald-700 font-semibold">${c.redeemed_count}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderRedemptionsReport() {
+      const container = document.getElementById('redemptionsList');
+      const redemptions = managerLogs.filter(item => Number(item.change_amount) === -10);
+
+      if (!redemptions.length) {
+        container.innerHTML = `<p class="p-4 text-center text-xs text-stone-400">ยังไม่มีประวัติการแลกสิทธิ์เครื่องดื่มฟรี</p>`;
+        return;
+      }
+
+      container.innerHTML = redemptions.map(r => {
+        const dt = new Date(r.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' });
+        return `
+          <div class="bg-white border border-stone-200 rounded-xl p-3">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold text-xs text-stone-800">${escapeHtml(r.customer_name || 'ไม่ระบุชื่อ')}</span>
+              <span class="text-xs font-bold text-amber-700">🎁 -10 แต้ม</span>
+            </div>
+            <div class="text-xs text-stone-500">${escapeHtml(r.customer_phone || '')}</div>
+            <div class="text-[11px] text-stone-400 mt-1">${dt}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function exportReportCSV() {
+      let csv = '';
+      let filename = '';
+
+      if (activeReportTab === 'customers') {
+        filename = 'cafe-customers-stamps.csv';
+        csv = 'Name,Phone,Stamps,RedeemedCount\n' + managerCustomers.map(c =>
+          `"${String(c.name).replace(/"/g, '""')}","${c.phone}",${c.stamps},${c.redeemed_count}`
+        ).join('\n');
+      } else {
+        filename = 'cafe-redemption-history.csv';
+        const redemptions = managerLogs.filter(item => Number(item.change_amount) === -10);
+        csv = 'DateTime_BKK,CustomerName,Phone,Change,Note\n' + redemptions.map(r => {
+          const dt = new Date(r.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' });
+          return `"${dt}","${String(r.customer_name || '').replace(/"/g, '""')}","${r.customer_phone || ''}",${r.change_amount},"${r.note || ''}"`;
+        }).join('\n');
+      }
+
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
     }
   </script>
 </body>
